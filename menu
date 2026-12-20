@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+
+pausa() {
+    echo
+    read -rp "Prime Enter para voltar ao menu..." _
+}
+
+limpar_logs() {
+    USO_ATUAL=$(journalctl --disk-usage 2>/dev/null | tail -n 1)
+    [ -z "$USO_ATUAL" ] && USO_ATUAL="Escolhe quantos dias de logs queres manter:"
+
+    ESCOLHA_LOG=$(whiptail --title "Limpar Logs do Sistema" \
+        --menu "${USO_ATUAL}\n\nManter apenas os logs dos últimos:" 19 66 5 \
+        "3" "3 dias" \
+        "7" "7 dias" \
+        "14" "14 dias" \
+        "30" "30 dias" \
+        "60" "60 dias" \
+        "custom" "Outro número de dias..." \
+        3>&1 1>&2 2>&3)
+
+    if [ $? -ne 0 ]; then
+        return
+    fi
+
+    if [ "$ESCOLHA_LOG" = "custom" ]; then
+        DIAS=$(whiptail --title "Limpar Logs do Sistema" \
+            --inputbox "Quantos dias queres manter? (ex.: 3, 10, 90)" 10 56 "14" \
+            3>&1 1>&2 2>&3)
+        if [ $? -ne 0 ]; then
+            return
+        fi
+    else
+        DIAS="$ESCOLHA_LOG"
+    fi
+
+    if ! [[ "$DIAS" =~ ^[0-9]+$ ]]; then
+        whiptail --title "Valor inválido" \
+            --msgbox "Introduz um número inteiro positivo de dias (ex.: 7, 14, 30)." 9 56
+        return
+    fi
+
+    DIAS=$((10#$DIAS))
+    if [ "$DIAS" -lt 1 ]; then
+        whiptail --title "Valor inválido" \
+            --msgbox "O número de dias tem de ser pelo menos 1." 8 52
+        return
+    fi
+
+    if whiptail --title "Confirmar limpeza" \
+        --yesno "Remover logs do sistema com mais de ${DIAS} dias?" 8 54; then
+        clear
+        echo "=== Antes ==="
+        sudo journalctl --disk-usage
+        echo
+        sudo journalctl --vacuum-time="${DIAS}d"
+        echo
+        echo "=== Depois ==="
+        sudo journalctl --disk-usage
+        pausa
+    fi
+}
+
+menu_limpeza() {
+    while true; do
+        OP_LIMP=$(whiptail --title "Limpeza do Sistema (Pop!_OS)" \
+            --menu "Usa as setas e Enter para escolher:" 19 66 7 \
+            "1" "Ver espaço ocupado (disco, logs, APT, cache)" \
+            "2" "Limpar pacotes antigos (autoremove + autoclean)" \
+            "3" "Limpar cache completa do APT (apt clean)" \
+            "4" "Limpar logs com mais de X dias (journalctl)" \
+            "5" "Remover Flatpaks não utilizados (--unused)" \
+            "6" "Limpar miniaturas antigas (thumbnails > 30 dias)" \
+            "0" "Voltar ao menu principal" \
+            3>&1 1>&2 2>&3)
+
+        if [ $? -ne 0 ] || [ "$OP_LIMP" = "0" ]; then
+            return
+        fi
+
+        clear
+        case "$OP_LIMP" in
+            "1")
+                echo "=== Espaço em disco (/) ==="
+                df -h /
+                echo
+                echo "=== Logs (journalctl) ==="
+                journalctl --disk-usage
+                echo
+                echo "=== Cache APT, miniaturas e caixote do lixo ==="
+                du -sh /var/cache/apt/archives "$HOME/.cache/thumbnails" "$HOME/.local/share/Trash" 2>/dev/null || true
+                pausa
+                ;;
+            "2")
+                sudo apt autoremove -y && sudo apt autoclean
+                pausa
+                ;;
+            "3")
+                echo "=== Cache atual do APT ==="
+                du -sh /var/cache/apt/archives 2>/dev/null
+                echo
+                read -rp "Queres remover os pacotes .deb guardados na cache (apt clean)? [s/N] " RESP
+                if [[ "$RESP" =~ ^[sS]$ ]]; then
+                    sudo apt clean && echo "Cache do APT limpa."
+                    du -sh /var/cache/apt/archives 2>/dev/null
+                fi
+                pausa
+                ;;
+            "4")
+                limpar_logs
+                ;;
+            "5")
+                if command -v flatpak >/dev/null 2>&1; then
+                    echo "=== A procurar runtimes/Flatpaks não utilizados ==="
+                    flatpak uninstall --unused
+                else
+                    echo "Flatpak não encontrado neste sistema."
+                fi
+                pausa
+                ;;
+            "6")
+                THUMBS="$HOME/.cache/thumbnails"
+                if [ -d "$THUMBS" ]; then
+                    echo "=== Tamanho atual de thumbnails ==="
+                    du -sh "$THUMBS"
+                    QTD=$(find "$THUMBS" -type f -mtime +30 2>/dev/null | wc -l)
+                    echo "Ficheiros com mais de 30 dias: $QTD"
+                    if [ "$QTD" -gt 0 ]; then
+                        echo
+                        read -rp "Apagar esses $QTD ficheiros com mais de 30 dias? [s/N] " RESP
+                        if [[ "$RESP" =~ ^[sS]$ ]]; then
+                            find "$THUMBS" -type f -mtime +30 -delete
+                            echo "Miniaturas antigas removidas."
+                            du -sh "$THUMBS"
+                        fi
+                    else
+                        echo "Não há miniaturas com mais de 30 dias para apagar."
+                    fi
+                else
+                    echo "Pasta de miniaturas não encontrada."
+                fi
+                pausa
+                ;;
+        esac
+    done
+}
+
+while true; do
+    OPCAO=$(whiptail --title "Menu do Sistema" \
+        --menu "Usa as setas e Enter para escolher:" 19 66 8 \
+        "1" "Atualizar sistema (APT + Flatpak)" \
+        "2" "Limpeza do sistema (submenu)" \
+        "3" "Verificar drivers NVIDIA" \
+        "4" "Verificar upgrade Pop!_OS (pop-upgrade)" \
+        "5" "Ligar Tailscale (tailscale up)" \
+        "6" "Desligar Tailscale (tailscale down)" \
+        "7" "Ver / limpar fila da impressora" \
+        "0" "Sair" \
+        3>&1 1>&2 2>&3)
+
+    if [ $? -ne 0 ] || [ "$OPCAO" = "0" ]; then
+        clear
+        exit 0
+    fi
+
+    clear
+    case "$OPCAO" in
+        "1")
+            sudo apt update && sudo apt full-upgrade -y
+            if command -v flatpak >/dev/null 2>&1; then
+                flatpak update -y
+            fi
+            pausa
+            ;;
+        "2")
+            menu_limpeza
+            ;;
+        "3")
+            echo "=== GPU e driver carregado atualmente ==="
+            if command -v nvidia-smi >/dev/null 2>&1; then
+                nvidia-smi --query-gpu=name,driver_version --format=csv,noheader || echo "Não foi possível ler o estado da GPU."
+            else
+                echo "nvidia-smi não encontrado."
+            fi
+
+            echo
+            echo "=== Pacotes NVIDIA instalados ==="
+            INSTALADOS=$(dpkg-query -W -f='${Status} ${Package} ${Version}\n' 'nvidia-driver-*' 'system76-driver-nvidia' 2>/dev/null | awk '$1=="install" && $2=="ok" && $3=="installed" {print $4, $5}')
+            if [ -n "$INSTALADOS" ]; then
+                echo "$INSTALADOS"
+            else
+                echo "Nenhum pacote nvidia-driver-* ou system76-driver-nvidia detetado."
+            fi
+
+            echo
+            echo "=== A atualizar lista de repositórios (apt update) ==="
+            sudo apt update -qq || echo "Aviso: não foi possível atualizar a lista de repositórios."
+
+            echo
+            echo "=== Atualizações pendentes para o driver atual ==="
+            UPGRADES=$(apt list --upgradable 2>/dev/null | grep -iE 'nvidia|system76-driver')
+            if [ -n "$UPGRADES" ]; then
+                echo "$UPGRADES"
+                echo
+                read -rp "Queres correr 'sudo apt full-upgrade' agora (mostra a lista antes de aplicar)? [s/N] " RESP
+                if [[ "$RESP" =~ ^[sS]$ ]]; then
+                    sudo apt full-upgrade
+                fi
+            else
+                echo "Nenhuma atualização pendente para os pacotes NVIDIA já instalados."
+            fi
+
+            echo
+            echo "=== Séries mais recentes nos repositórios do Pop!_OS ==="
+            RAMOS=$(apt-cache pkgnames nvidia-driver- | grep -E '^nvidia-driver-[0-9]+(-open)?$' | sort -V | tail -n 8)
+            if [ -n "$RAMOS" ]; then
+                echo "$RAMOS"
+            else
+                echo "Sem séries nvidia-driver-* encontradas."
+            fi
+
+            echo
+            echo "Nota: esta verificação consulta apenas os repositórios do Pop!_OS."
+            echo "Para saber se a NVIDIA lançou uma versão mais recente fora do repo, consulta a secção de drivers Linux no site oficial da NVIDIA."
+            pausa
+            ;;
+        "4")
+            pop-upgrade release check
+            pausa
+            ;;
+        "5")
+            sudo tailscale up && tailscale status
+            pausa
+            ;;
+        "6")
+            sudo tailscale down && echo "Tailscale desligado."
+            pausa
+            ;;
+        "7")
+            lpstat -p -o
+            echo
+            read -rp "Queres cancelar todas as tarefas presas na fila? [s/N] " RESP
+            if [[ "$RESP" =~ ^[sS]$ ]]; then
+                sudo cancel -a -x && echo "Fila limpa."
+            fi
+            pausa
+            ;;
+    esac
+done
