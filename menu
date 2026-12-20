@@ -146,15 +146,14 @@ menu_limpeza() {
 }
 
 while true; do
-    OPCAO=$(whiptail --title "Menu do Sistema" \
-        --menu "Usa as setas e Enter para escolher:" 19 66 8 \
+    OPCAO=$(whiptail --title "Menu do Sistema (Pop!_OS)" \
+        --menu "Usa as setas e Enter para escolher:" 18 66 7 \
         "1" "Atualizar sistema (APT + Flatpak)" \
         "2" "Limpeza do sistema (submenu)" \
         "3" "Verificar drivers NVIDIA" \
         "4" "Verificar upgrade Pop!_OS (pop-upgrade)" \
         "5" "Ligar Tailscale (tailscale up)" \
         "6" "Desligar Tailscale (tailscale down)" \
-        "7" "Ver / limpar fila da impressora" \
         "0" "Sair" \
         3>&1 1>&2 2>&3)
 
@@ -234,15 +233,6 @@ while true; do
             ;;
         "6")
             sudo tailscale down && echo "Tailscale desligado."
-            pausa
-            ;;
-        "7")
-            lpstat -p -o
-            echo
-            read -rp "Queres cancelar todas as tarefas presas na fila? [s/N] " RESP
-            if [[ "$RESP" =~ ^[sS]$ ]]; then
-                sudo cancel -a -x && echo "Fila limpa."
-            fi
             pausa
             ;;
     esac
