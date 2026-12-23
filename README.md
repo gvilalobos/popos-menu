@@ -20,7 +20,7 @@ Menu interativo em Bash (`whiptail`) para facilitar tarefas de manutenção no P
 1. Clona o repositório e entra na pasta:
 
 ```bash
-git clone https://github.com/HSxD19/popos-menu.git
+git clone https://github.com/gvilalobos/popos-menu.git
 cd popos-menu
 ```
 
